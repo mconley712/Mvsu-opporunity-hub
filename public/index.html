@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MVSU Opportunity Hub</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:auto;padding:16px;color:#14231b;background:#fff}
+header{background:#00543c;color:#fff;padding:16px;border-bottom:6px solid #c8102e}
+section{overflow-x:auto}table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px;border-bottom:1px solid #ccd}
+input,select,button{font:inherit;padding:6px;margin:3px}
+button{background:#00543c;color:#fff;border:0;border-radius:4px}
+</style>
+<header><h1>MVSU Opportunity Hub</h1><label>Viewing as <select id="who"></select></label></header>
+<h2>Opportunities</h2>
+<select id="major"><option value="">All majors</option><option>Computer Science</option><option>Business Admin</option></select>
+<select id="level"><option value="">All classifications</option><option>Freshman</option><option>Sophomore</option><option>Junior</option><option>Senior</option></select>
+<section><table id="opps"></table></section>
+<div id="student"><h2>My applications</h2><section><table id="apps"></table></section></div>
+<div id="admin"><h2>Post an opportunity</h2>
+<input id="title" placeholder="Title"><select id="category"></select>
+<input id="amount" type="number" placeholder="Award amount"><input id="deadline" type="date">
+<input id="rules" placeholder="Eligibility rules">
+<p>The two filters above set who is eligible.</p><button onclick="post()">Post opportunity</button></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+let users = [], me;
+async function api(url, method = 'GET', body) {
+  const form = body instanceof FormData;
+  const r = await fetch(url, { method, body: form ? body : body && JSON.stringify(body),
+    headers: body && !form ? { 'Content-Type': 'application/json' } : {} });
+  const data = await r.json();
+  if (!r.ok) { alert(data.error); throw new Error(data.error); }
+  return data;
+}
+async function load() {
+  me = users.find(u => u.UserID == $('who').value);
+  const admin = me.UserType === 'Admin';
+  $('admin').hidden = !admin; $('student').hidden = admin;
+  const opps = await api('/api/opportunities?' + new URLSearchParams({ major: $('major').value, level: $('level').value }));
+  $('opps').innerHTML = '<tr><th>Title<th>Type<th>Award<th>Deadline<th>Rules<th></tr>' + opps.map(o => `<tr>
+    <td>${esc(o.Title)}<td>${esc(o.CategoryName)}<td>${o.AwardAmount ? '$' + o.AwardAmount : '-'}
+    <td>${o.DeadlineDate}<td>${esc(o.EligibilityRules)}<td>${admin
+      ? `${o.Applicants} applicants <input type="date" value="${o.DeadlineDate}" onchange="deadlineSet(${o.OpportunityID},this.value)">`
+      : o.IsOpen ? `<button onclick="track(${o.OpportunityID})">Track</button>` : 'Closed'}</tr>`).join('');
+  if (admin) return;
+  const apps = await api('/api/applications/' + me.UserID);
+  $('apps').innerHTML = apps.map(a => `<tr><td>${esc(a.Title)}<br>Due ${a.DeadlineDate}
+    <td><select onchange="setStatus(${a.ApplicationID},this.value)">${['In Progress','Submitted','Awarded']
+      .map(s => `<option ${s === a.Status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    <td>Files: ${a.Docs || 'none'}<br><select id="t${a.ApplicationID}"><option>Resume<option>Transcript<option>Essay</select>
+    <input type="file" accept=".pdf,.doc,.docx" onchange="send(${a.ApplicationID},this.files[0])">
+    <td><button onclick="removeApp(${a.ApplicationID})">Remove</button></tr>`).join('') || '<tr><td>Nothing tracked yet. Choose Track above.';
+}
+const track = async id => { await api('/api/applications','POST',{ userId: me.UserID, opportunityId: id }); load(); };
+const setStatus = async (id, status) => { await api('/api/applications/'+id,'PUT',{ status }); load(); };
+const removeApp = async id => { if (confirm('Remove this application?')) { await api('/api/applications/'+id,'DELETE'); load(); } };
+const deadlineSet = async (id, deadline) => { await api('/api/opportunities/'+id,'PUT',{ deadline }); load(); };
+async function send(id, file) {
+  const f = new FormData(); f.append('type', $('t'+id).value); f.append('file', file);
+  await api(`/api/applications/${id}/documents`,'POST',f); load();
+}
+async function post() {
+  const b = Object.fromEntries(['title','category','amount','deadline','rules','major','level'].map(i => [i, $(i).value]));
+  await api('/api/opportunities','POST',b); load();
+}
+(async () => {
+  users = await api('/api/users');
+  $('who').innerHTML = users.map(u => `<option value="${u.UserID}">${esc(u.FirstName)} ${esc(u.LastName)} (${u.UserType})</option>`).join('');
+  $('category').innerHTML = (await api('/api/categories')).map(c => `<option value="${c.CategoryID}">${esc(c.CategoryName)}</option>`).join('');
+  ['who','major','level'].forEach(i => $(i).onchange = load);
+  load();
+})();
+</script>
