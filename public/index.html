@@ -9,7 +9,7 @@ td,th{text-align:left;padding:8px;border-bottom:1px solid #ccd}
 input,select,button{font:inherit;padding:6px;margin:3px}
 button{background:#00543c;color:#fff;border:0;border-radius:4px}
 </style>
-<header><h1>MVSU Opportunity Hub</h1><label>Viewing as <select id="who"></select></label></header>
+<header><h1>MVSU Opportunity Hub</h1><span id="who"></span> <button onclick="logout()">Log out</button></header>
 <h2>Opportunities</h2>
 <select id="major"><option value="">All majors</option><option>Computer Science</option><option>Business Admin</option></select>
 <select id="level"><option value="">All classifications</option><option>Freshman</option><option>Sophomore</option><option>Junior</option><option>Senior</option></select>
@@ -19,26 +19,28 @@ button{background:#00543c;color:#fff;border:0;border-radius:4px}
 <input id="title" placeholder="Title"><select id="category"></select>
 <input id="amount" type="number" placeholder="Award amount"><input id="deadline" type="date">
 <input id="rules" placeholder="Eligibility rules">
+<input id="description" placeholder="Brief description"><input id="link" type="url" placeholder="https:// link">
 <p>The two filters above set who is eligible.</p><button onclick="post()">Post opportunity</button></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-let users = [], me;
+let me;
 async function api(url, method = 'GET', body) {
   const form = body instanceof FormData;
   const r = await fetch(url, { method, body: form ? body : body && JSON.stringify(body),
     headers: body && !form ? { 'Content-Type': 'application/json' } : {} });
+  if (r.status === 401) location = '/login.html';
   const data = await r.json();
   if (!r.ok) { alert(data.error); throw new Error(data.error); }
   return data;
 }
 async function load() {
-  me = users.find(u => u.UserID == $('who').value);
   const admin = me.UserType === 'Admin';
   $('admin').hidden = !admin; $('student').hidden = admin;
   const opps = await api('/api/opportunities?' + new URLSearchParams({ major: $('major').value, level: $('level').value }));
   $('opps').innerHTML = '<tr><th>Title<th>Type<th>Award<th>Deadline<th>Rules<th></tr>' + opps.map(o => `<tr>
-    <td>${esc(o.Title)}<td>${esc(o.CategoryName)}<td>${o.AwardAmount ? '$' + o.AwardAmount : '-'}
+    <td>${esc(o.Title)}<details><summary>Details</summary><p>${esc(o.Description || 'No description yet.')}</p>
+    ${o.Link?.startsWith('https://') ? `<a href="${esc(o.Link)}" target="_blank" rel="noopener">Visit official site</a>` : ''}</details><td>${esc(o.CategoryName)}<td>${o.AwardAmount ? '$' + o.AwardAmount : '-'}
     <td>${o.DeadlineDate}<td>${esc(o.EligibilityRules)}<td>${admin
       ? `${o.Applicants} applicants <input type="date" value="${o.DeadlineDate}" onchange="deadlineSet(${o.OpportunityID},this.value)">`
       : o.IsOpen ? `<button onclick="track(${o.OpportunityID})">Track</button>` : 'Closed'}</tr>`).join('');
@@ -59,15 +61,16 @@ async function send(id, file) {
   const f = new FormData(); f.append('type', $('t'+id).value); f.append('file', file);
   await api(`/api/applications/${id}/documents`,'POST',f); load();
 }
+const logout = async () => { await api('/api/logout','POST'); location = '/login.html'; };
 async function post() {
-  const b = Object.fromEntries(['title','category','amount','deadline','rules','major','level'].map(i => [i, $(i).value]));
+  const b = Object.fromEntries(['title','category','amount','deadline','rules','description','link','major','level'].map(i => [i, $(i).value]));
   await api('/api/opportunities','POST',b); load();
 }
 (async () => {
-  users = await api('/api/users');
-  $('who').innerHTML = users.map(u => `<option value="${u.UserID}">${esc(u.FirstName)} ${esc(u.LastName)} (${u.UserType})</option>`).join('');
+  me = await api('/api/me');
+  $('who').textContent = `${me.FirstName} ${me.LastName} (${me.UserType})`;
   $('category').innerHTML = (await api('/api/categories')).map(c => `<option value="${c.CategoryID}">${esc(c.CategoryName)}</option>`).join('');
-  ['who','major','level'].forEach(i => $(i).onchange = load);
+  ['major','level'].forEach(i => $(i).onchange = load);
   load();
 })();
 </script>

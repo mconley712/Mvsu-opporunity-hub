@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in - MVSU Opportunity Hub</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:380px;margin:auto;padding:16px;color:#14231b;background:#fff}
+h1{background:#00543c;color:#fff;padding:16px;border-bottom:6px solid #c8102e}
+input,select,button{font:inherit;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+button{background:#00543c;color:#fff;border:0;border-radius:4px}
+</style>
+<h1>MVSU Opportunity Hub</h1>
+<p id="msg" role="alert"></p>
+<form id="login"><h2>Log in</h2>
+<input name="email" type="email" placeholder="Email" required>
+<input name="password" type="password" placeholder="Password" required>
+<button>Log in</button></form>
+<form id="register"><h2>Create account</h2>
+<input name="first" placeholder="First name" required><input name="last" placeholder="Last name" required>
+<input name="email" type="email" placeholder="MVSU email" required>
+<input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
+<select name="major"><option>Computer Science</option><option>Business Admin</option></select>
+<select name="level"><option>Freshman</option><option>Sophomore</option><option>Junior</option><option>Senior</option></select>
+<button>Create account</button></form>
+<script>
+for (const form of document.forms) form.onsubmit = async e => {
+  e.preventDefault();
+  const r = await fetch('/api/' + form.id, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+  if (r.ok) location = '/';
+  else document.getElementById('msg').textContent = (await r.json()).error;
+};
+</script>

@@ -5,11 +5,12 @@ const fs = require('fs');
 
 fs.mkdirSync('uploads', { recursive: true });
 const db = mysql.createPool({ host: '127.0.0.1', user: 'root', password: 'hubpass',
-  database: 'opportunity_hub', dateStrings: true, allowPublicKeyRetrieval: true, allowPublicKeyRetrieval: true });
+  database: 'opportunity_hub', dateStrings: true, allowPublicKeyRetrieval: true });
 const upload = multer({ dest: 'uploads/', limits: { fileSize: 5e6 },
   fileFilter: (req, f, cb) => cb(null, /\.(pdf|docx?)$/i.test(f.originalname)) });
 const app = express();
 app.use(express.json(), express.static('public'));
+app.use(require('./auth')(db));
 
 // Run a query with ? placeholders (blocks SQL injection)
 const q = async (sql, p = []) => (await db.execute(sql, p))[0];
@@ -18,7 +19,6 @@ const route = fn => (req, res) => fn(req, res).catch(e => {
   res.status(400).json({ error: e.code === 'ER_DUP_ENTRY' ? 'You already added this one.' : 'Request failed. Check your entries.' });
 });
 
-app.get('/api/users', route(async (req, res) => res.json(await q('SELECT * FROM users'))));
 app.get('/api/categories', route(async (req, res) => res.json(await q('SELECT * FROM categories'))));
 
 app.get('/api/opportunities', route(async (req, res) => {
@@ -34,9 +34,10 @@ app.get('/api/opportunities', route(async (req, res) => {
 // Admin: post an opportunity, change a deadline
 app.post('/api/opportunities', route(async (req, res) => {
   const b = req.body;
-  await q(`INSERT INTO opportunities (CategoryID,Title,AwardAmount,DeadlineDate,EligibilityRules,EligibleMajor,EligibleClassification)
-    VALUES (?,?,?,?,?,?,?)`, [b.category, b.title.trim() || null, b.amount || null, b.deadline || null,
-    b.rules || null, b.major || null, b.level || null]);
+  await q(`INSERT INTO opportunities (CategoryID,Title,AwardAmount,DeadlineDate,EligibilityRules,EligibleMajor,EligibleClassification,Description,Link)
+    VALUES (?,?,?,?,?,?,?,?,?)`, [b.category, b.title.trim() || null, b.amount || null, b.deadline || null,
+    b.rules || null, b.major || null, b.level || null, b.description || null,
+    /^https:\/\//.test(b.link) ? b.link : null]);
   res.json({ ok: true });
 }));
 app.put('/api/opportunities/:id', route(async (req, res) => {
